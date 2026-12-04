@@ -5,13 +5,14 @@
    the service worker never reads, stores or sends it. */
 'use strict';
 
-var CACHE_NAME = 'health-fitness-v3';
+var CACHE_NAME = 'health-fitness-v4';
 var APP_SHELL = [
   './',
   './index.html',
   './styles.css',
   './app.js',
   './watch.js',
+  './auth.js',
   './manifest.json',
   './icon-192.png',
   './icon-512.png'

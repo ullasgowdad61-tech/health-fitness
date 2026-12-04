@@ -25,6 +25,7 @@
     <p class="tagline">Every step counts. Log today&rsquo;s band readings and watch your progress add up.</p>
     <p><button type="button" class="btn btn-install" id="installBtn" hidden>Install app</button>
     <span id="installNote" class="install-note" hidden>Install this app on your phone or computer to open it full screen and use it offline.</span></p>
+    <p id="sessionLine" class="session-line" hidden>Logged in as <strong id="sessionUser"></strong> <button type="button" class="btn-small" id="logoutBtn">Log out</button></p>
     <nav class="nav" aria-label="Sections">
       <a href="#dashboard">Today</a>
       <a href="#log">Log a day</a>
@@ -33,6 +34,7 @@
       <a href="#history">History</a>
       <a href="#connect">Connect Band</a>
       <a href="#goals">Goals</a>
+      <a href="#login" id="navLogin">Login</a>
     </nav>
   </div>
 </header>
@@ -249,11 +251,45 @@
     </form>
     <div class="danger-zone">
       <h3>Your data, your device</h3>
-      <p>All data is stored only in this browser (localStorage). &ldquo;Delete all my data&rdquo; clears readings, workouts and saved goals on this device.</p>
+
+      <p>Readings and workouts are stored in this browser (localStorage) and, when you are logged in, also saved in the Supabase database. &ldquo;Delete all my data&rdquo; clears readings, workouts and saved goals on this device.</p>
       <div class="form-actions">
         <button type="button" class="btn btn-danger" id="clearAll">Delete all my data</button>
       </div>
     </div>
+  </section>
+
+  <section id="login" class="card page" aria-labelledby="loginTitle">
+    <p><a class="back-link" href="#dashboard">&larr; Back to Today</a></p>
+    <p class="section-eyebrow">Your account</p>
+    <h2 id="loginTitle">Login</h2>
+    <p class="muted">Log in to save your readings and workouts in the database, or sign up for a new account. Your password is hashed in the browser before it is saved — it is never stored as plain text.</p>
+    <div class="auth-tabs" role="group" aria-label="Login or sign up">
+      <button type="button" class="chip auth-tab active" id="tabLogin">Login</button>
+      <button type="button" class="chip auth-tab" id="tabSignup">Sign up</button>
+    </div>
+    <form id="loginForm">
+      <div class="form-grid">
+        <label>Username <input type="text" id="loginUsername" required autocomplete="username" placeholder="your username"></label>
+        <label>Password <input type="password" id="loginPassword" required autocomplete="current-password" placeholder="your password"></label>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn" id="loginSubmit">Log in</button>
+      </div>
+      <p id="loginMsg" class="msg" role="status"></p>
+    </form>
+    <form id="signupForm" hidden>
+      <div class="form-grid">
+        <label>Username <input type="text" id="suUsername" required autocomplete="username" placeholder="choose a username"></label>
+        <label>Email <input type="email" id="suEmail" required autocomplete="email" placeholder="you@example.com"></label>
+        <label>Password <input type="password" id="suPassword" required autocomplete="new-password" placeholder="at least 6 characters"></label>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn" id="signupSubmit">Sign up</button>
+      </div>
+      <p id="signupMsg" class="msg" role="status"></p>
+    </form>
+    <p class="muted auth-note">Accounts and readings are saved in the Supabase database (tables: users, readings, workouts). When you sign up, a confirmation email is sent to your email address.</p>
   </section>
 
 </main>
@@ -266,6 +302,7 @@
 
 <script src="app.js"></script>
 <script src="watch.js"></script>
+<script src="auth.js"></script>
 <script>
 /* Page navigation: one page at a time, driven by the URL hash.
    Tapping any nav link, dashboard menu card or stat tile changes the hash
@@ -275,10 +312,13 @@
    every form, the chart and localStorage keep working. */
 (function () {
   'use strict';
-  var PAGES = ['dashboard', 'log', 'workouts', 'progress', 'history', 'connect', 'goals'];
+  var PAGES = ['dashboard', 'log', 'workouts', 'progress', 'history', 'connect', 'goals', 'login'];
   function currentPage() {
     var h = (location.hash || '#dashboard').replace('#', '');
-    return PAGES.indexOf(h) !== -1 ? h : 'dashboard';
+    if (PAGES.indexOf(h) === -1) h = 'dashboard';
+    /* Gate the app: without a login, the site opens on the Login page. */
+    if (h !== 'login' && window.HealthFitnessAuth && !window.HealthFitnessAuth.isLoggedIn()) h = 'login';
+    return h;
   }
   function showPage() {
     var page = currentPage();

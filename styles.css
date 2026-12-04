@@ -166,6 +166,14 @@ img, svg, canvas, table { max-width: 100%; }
 #log .form-grid { background: #eafaf6; }
 #workouts .form-grid { background: #fff1ec; }
 #goals .form-grid { background: #eaf7ec; }
+#login .form-grid { background: #eef7ff; }
+#login.card { border-top: 6px solid var(--indigo); }
+/* ---- Login page ---- */
+.session-line { color: #33413a; font-size: 14px; margin: 10px 0 0; }
+.session-line .btn-small { margin-left: 8px; }
+.auth-tabs { display: flex; gap: 8px; margin: 14px 0; }
+.auth-tab.active { background: var(--ink); color: var(--lime); }
+.auth-note { margin-top: 14px; }
 .menu-label { font-weight: 800; font-size: 16px; margin-top: 4px; }
 .menu-sub { font-size: 13px; color: var(--muted); }
 

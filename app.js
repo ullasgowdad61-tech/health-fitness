@@ -1,6 +1,7 @@
-/* Health Fitness — local-only tracker.
-   Storage: localStorage only, key "health-fitness-data-v1".
-   No backend, no external API calls, no live band sync.
+/* Health Fitness — tracker with login and database sync.
+   Storage: localStorage, key "health-fitness-data-v1", is the source of
+   truth on the device. When logged in (see auth.js), readings and
+   workouts are also saved to the Supabase database.
    Starts empty: no sample readings, workouts or saved goals. */
 (function () {
   'use strict';
@@ -390,12 +391,14 @@
           target.sleep_hours = rec.sleep_hours; target.calories = rec.calories;
           target.distance_km = rec.distance_km; target.weight_kg = rec.weight_kg;
           save(); renderAll(); resetReadingForm();
+          if (window.HealthFitnessAuth) window.HealthFitnessAuth.syncReading(target);
           setMsg($('readingMsg'), 'Reading updated for ' + date + '.', true);
           return;
         }
       }
       var result = upsertReading(rec);
       save(); renderAll(); resetReadingForm();
+      if (window.HealthFitnessAuth) window.HealthFitnessAuth.syncReading(rec);
       setMsg($('readingMsg'), result === 'updated' ? 'Reading updated for ' + date + '.' : 'Reading saved for ' + date + '.', true);
     });
 
@@ -412,8 +415,10 @@
         setMsg($('workoutMsg'), 'Please enter a valid date and duration.', false);
         return;
       }
-      state.workouts.push({ id: newId(), type: $('wType').value, duration: duration, date: date });
+      var workout = { id: newId(), type: $('wType').value, duration: duration, date: date };
+      state.workouts.push(workout);
       save(); renderAll();
+      if (window.HealthFitnessAuth) window.HealthFitnessAuth.syncWorkout(workout);
       $('workoutForm').reset();
       $('wDate').value = todayLocal();
       setMsg($('workoutMsg'), 'Workout added.', true);
