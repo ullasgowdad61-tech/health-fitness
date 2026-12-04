@@ -179,6 +179,12 @@
         return; // Message already shown above; nothing more to do.
       } else if (err && err.name === 'NotFoundError') {
         setStatus('No watch was chosen. Tap "Connect Watch" again and pick your watch from the list.', false);
+      } else if (device && (err && (err.name === 'NetworkError' || /GATT|disconnect/i.test(err.message || '')))) {
+        // The watch was picked but the connection itself failed — this is
+        // what Noise / Apple Watch / Fitbit / Garmin do when a web page
+        // tries to pair to them. Explain it instead of showing a raw error.
+        var picked = device.name || 'watch';
+        setStatus('Could not connect to ' + picked + '. Noise, Apple Watch, Fitbit and Garmin watches only talk to their own phone apps, so a web page cannot pair to them directly. Sync it in its app (NoiseFit, Apple Health, Fitbit app or Garmin Connect) and enter the numbers on the Log a Day page instead.', false);
       } else {
         setStatus('Could not connect: ' + (err && err.message ? err.message : 'connection failed') + '. Make sure the watch is on, nearby, and not already connected to another app.', false);
       }

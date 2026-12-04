@@ -404,6 +404,7 @@ td .btn-small { margin-right: 4px; }
 .connect-option h3 { margin-top: 0; }
 .connect-option:nth-child(1) { border-top: 4px solid var(--teal); }
 .connect-option:nth-child(2) { border-top: 4px solid var(--amber); }
+.connect-option:nth-child(3) { border-top: 4px solid var(--coral); }
 #history .list li { border-left-color: var(--violet); }
 #workouts .list li { border-left-color: var(--coral); }
 .option-num {
