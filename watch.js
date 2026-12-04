@@ -6,10 +6,16 @@
      standard Bluetooth Heart Rate Service (0x180D). Many chest straps,
      heart-rate bands and generic BLE watches do. This page talks to it
      directly over Web Bluetooth, with no account and no server.
-   - CANNOT connect directly from a web page: Apple Watch, Fitbit and Garmin
-     watches. They use proprietary apps (Apple Health, Fitbit app, Garmin
-     Connect) and do not expose a direct web connection. For those, use the
-     phone health-app instructions on the Connect Band page instead.
+   - CANNOT connect directly from a web page: Noise, Apple Watch, Fitbit and
+     Garmin watches. They use proprietary apps (NoiseFit, Apple Health,
+     Fitbit app, Garmin Connect) and do not expose the standard heart-rate
+     service to web pages. The Connect Watch list shows ALL nearby Bluetooth
+     watches (no service filter), so a Noise or Apple Watch does appear and
+     can be picked — but when this page asks it for the heart-rate service
+     it is not there, so the page says so plainly and points to the phone
+     health-app instructions on the Connect Band page instead. No web page
+     can connect directly to these watches; that is a limit of the watches,
+     not of this site.
    - Web Bluetooth only works in Chrome (Android and desktop) and Edge, over
      HTTPS. It does not work in Safari on iPhone. If it is not supported, the
      page says so instead of failing silently.
@@ -113,9 +119,13 @@
       return;
     }
     setStatus('Searching for nearby Bluetooth watches and bands — choose yours in the list…', true);
+    // Show ALL nearby Bluetooth watches, not only ones offering the
+    // heart-rate service, so Noise / Apple Watch / Fitbit / Garmin appear
+    // in the list too. Whether the picked watch can share live heart rate
+    // is checked in the next step, and explained if it cannot.
     navigator.bluetooth.requestDevice({
-      filters: [{ services: [HEART_RATE_SERVICE] }],
-      optionalServices: [BATTERY_SERVICE, DEVICE_INFO_SERVICE]
+      acceptAllDevices: true,
+      optionalServices: [HEART_RATE_SERVICE, BATTERY_SERVICE, DEVICE_INFO_SERVICE]
     }).then(function (dev) {
       device = dev;
       device.addEventListener('gattserverdisconnected', onDisconnected);
@@ -124,7 +134,18 @@
       return device.gatt.connect();
     }).then(function (gattServer) {
       server = gattServer;
-      return server.getPrimaryService(HEART_RATE_SERVICE);
+      return server.getPrimaryService(HEART_RATE_SERVICE).catch(function () {
+        // The watch paired, but it does not offer the standard heart-rate
+        // service: Noise, Apple Watch, Fitbit and Garmin keep heart rate
+        // inside their own phone apps. Say so plainly, disconnect, and
+        // point to the phone-app / manual-entry path instead.
+        var name = (device && device.name) || 'watch';
+        setStatus('Connected to ' + name + ', but this watch does not share live heart rate with web pages. Noise, Apple Watch, Fitbit and Garmin only talk to their own phone apps. Sync it in its app (NoiseFit, Apple Health, Fitbit app or Garmin Connect) and enter the numbers on the Log a Day page instead.', false);
+        if (device && device.gatt && device.gatt.connected) { try { device.gatt.disconnect(); } catch (e) {} }
+        device = null; server = null; hrCharacteristic = null;
+        setConnectedUI(false);
+        throw { name: 'NoHeartRateService' };
+      });
     }).then(function (service) {
       return service.getCharacteristic(HEART_RATE_MEASUREMENT);
     }).then(function (characteristic) {
@@ -154,7 +175,9 @@
         if (info) setText('watchModel', info);
       }).catch(function () { /* device info is optional */ });
     }).catch(function (err) {
-      if (err && err.name === 'NotFoundError') {
+      if (err && err.name === 'NoHeartRateService') {
+        return; // Message already shown above; nothing more to do.
+      } else if (err && err.name === 'NotFoundError') {
         setStatus('No watch was chosen. Tap "Connect Watch" again and pick your watch from the list.', false);
       } else {
         setStatus('Could not connect: ' + (err && err.message ? err.message : 'connection failed') + '. Make sure the watch is on, nearby, and not already connected to another app.', false);
