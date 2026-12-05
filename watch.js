@@ -37,6 +37,15 @@
   var hrCharacteristic = null;
   var lastSavedHr = null;
   var lastSavedAt = 0;
+  // Auto-reconnect state (added 2026-12-05, draft — not yet live):
+  // retry up to 3 times after an unexpected drop, then stop and ask the
+  // user to tap Connect Watch. Never retries after a manual disconnect,
+  // or after a watch that has no heart-rate service (Noise/Apple/Fitbit/
+  // Garmin) — those disconnect on purpose and must stay disconnected.
+  var reconnectAttempts = 0;
+  var reconnectTimer = null;
+  var userDisconnected = false;
+  var suppressReconnect = false;
   var installPromptEvent = null;
 
   function $(id) { return document.getElementById(id); }
@@ -107,10 +116,57 @@
     }).catch(function () { return ''; });
   }
 
+  function clearReconnectTimer() {
+    if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+  }
+
   function onDisconnected() {
-    device = null; server = null; hrCharacteristic = null;
+    server = null; hrCharacteristic = null;
     setConnectedUI(false);
-    setStatus('Watch disconnected.', false);
+    // Manual disconnect, or a watch with no heart-rate service: stay off.
+    if (userDisconnected || suppressReconnect || !device) {
+      device = null;
+      reconnectAttempts = 0;
+      setStatus('Watch disconnected.', false);
+      return;
+    }
+    // Unexpected drop (watch slept, out of range, tab slept): retry 3x.
+    if (reconnectAttempts < 3) {
+      reconnectAttempts += 1;
+      setStatus('Watch disconnected — reconnecting… (attempt ' + reconnectAttempts + ' of 3)', false);
+      clearReconnectTimer();
+      reconnectTimer = setTimeout(tryReconnect, reconnectAttempts * 2000);
+    } else {
+      device = null;
+      reconnectAttempts = 0;
+      setStatus('Watch disconnected. Tap Connect Watch to try again.', false);
+    }
+  }
+
+  function tryReconnect() {
+    reconnectTimer = null;
+    if (!device || userDisconnected || suppressReconnect) return;
+    setStatus('Reconnecting to ' + (device.name || 'watch') + '… (attempt ' + reconnectAttempts + ' of 3)', true);
+    device.gatt.connect().then(function (gattServer) {
+      server = gattServer;
+      return server.getPrimaryService(HEART_RATE_SERVICE);
+    }).then(function (service) {
+      return service.getCharacteristic(HEART_RATE_MEASUREMENT);
+    }).then(function (characteristic) {
+      hrCharacteristic = characteristic;
+      return hrCharacteristic.startNotifications().then(function () {
+        hrCharacteristic.addEventListener('characteristicvaluechanged', onHeartRate);
+      });
+    }).then(function () {
+      reconnectAttempts = 0;
+      setConnectedUI(true, device.name);
+      setStatus('Reconnected to ' + (device.name || 'watch') + '. Live heart rate will appear below.', true);
+    }).catch(function () {
+      // Reconnect failed: let onDisconnected() schedule the next try,
+      // or give up after 3 attempts. Keep `device` so it can retry.
+      server = null; hrCharacteristic = null;
+      onDisconnected();
+    });
   }
 
   function connectWatch() {
@@ -118,6 +174,8 @@
       setStatus('Web Bluetooth is not supported in this browser. Use Chrome on Android or on a computer to connect a watch directly. On iPhone, use the Apple Health steps on this page instead.', false);
       return;
     }
+    clearReconnectTimer();
+    reconnectAttempts = 0; userDisconnected = false; suppressReconnect = false;
     setStatus('Searching for nearby Bluetooth watches and bands — choose yours in the list…', true);
     // Show ALL nearby Bluetooth watches, not only ones offering the
     // heart-rate service, so Noise / Apple Watch / Fitbit / Garmin appear
@@ -139,6 +197,7 @@
         // service: Noise, Apple Watch, Fitbit and Garmin keep heart rate
         // inside their own phone apps. Say so plainly, disconnect, and
         // point to the phone-app / manual-entry path instead.
+        suppressReconnect = true;
         var name = (device && device.name) || 'watch';
         setStatus('Connected to ' + name + ', but this watch does not share live heart rate with web pages. Noise, Apple Watch, Fitbit and Garmin only talk to their own phone apps. Sync it in its app (NoiseFit, Apple Health, Fitbit app or Garmin Connect) and enter the numbers on the Log a Day page instead.', false);
         if (device && device.gatt && device.gatt.connected) { try { device.gatt.disconnect(); } catch (e) {} }
@@ -154,6 +213,7 @@
         hrCharacteristic.addEventListener('characteristicvaluechanged', onHeartRate);
       });
     }).then(function () {
+      reconnectAttempts = 0;
       setConnectedUI(true, device.name);
       setStatus('Connected to ' + (device.name || 'watch') + '. Live heart rate will appear below.', true);
       // Battery + model, best effort — not every watch exposes these.
@@ -195,6 +255,8 @@
   }
 
   function disconnectWatch() {
+    userDisconnected = true;
+    clearReconnectTimer();
     if (hrCharacteristic) {
       try { hrCharacteristic.stopNotifications(); } catch (e) {}
       hrCharacteristic = null;
